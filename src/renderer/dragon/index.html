@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyePlus focus</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  html, body { width: 100%; height: 100%; background: transparent; }
+  #stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 26px;
+  }
+
+  .pill {
+    position: relative;
+    display: flex; align-items: center; gap: 9px;
+    height: 52px; padding: 0 15px 0 93px;
+    background: var(--paper);
+    border: var(--stroke) solid var(--ink);
+    border-radius: 999px;
+    box-shadow: var(--drop-sm);
+  }
+  /* The fill needs clipping, but the dragon must NOT be clipped -- so the
+     rounded mask lives on its own layer instead of on the pill. */
+  .clip { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; z-index: 0; }
+  .fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    background: var(--red); opacity: .17;
+    transition: width 1s linear;
+  }
+  .time {
+    position: relative;
+    font-size: 25px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .5px;
+  }
+  .label { position: relative; font-size: 11px; opacity: .55; margin-top: 2px; }
+
+  /* The dragon hangs over the left end of the pill. */
+  .rider { position: absolute; left: -24px; top: -24px; width: 115px; height: 100px;
+           pointer-events: none; z-index: 2; }
+  .rider .dino-svg { width: 100%; height: 100%; }
+
+  .tools { position: relative; display: none; gap: 6px; margin-left: 4px; }
+  .pill:hover .tools { display: flex; }
+  .pill:hover .label { display: none; }
+  .mini {
+    font-family: var(--font); font-weight: 600; font-size: 11px;
+    border: 2.5px solid var(--ink); border-radius: 999px;
+    background: var(--yellow); padding: 4px 9px; cursor: pointer;
+  }
+  .mini.stop { background: var(--red); color: var(--paper); }
+
+  #stage.done .pill { background: var(--green); }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div class="pill" id="pill">
+      <div class="clip"><div class="fill" id="fill"></div></div>
+      <div class="rider" id="dragon"></div>
+      <div>
+        <div class="time" id="time">0:00</div>
+      </div>
+      <div class="label" id="label">focus</div>
+      <div class="tools">
+        <button class="mini" id="plus">+10m</button>
+        <button class="mini stop" id="stop">stop</button>
+      </div>
+    </div>
+  </div>
+
+<script src="../shared/dino.js"></script>
+<script>
+  const stage = document.getElementById('stage');
+  const pill = document.getElementById('pill');
+  const timeEl = document.getElementById('time');
+  const labelEl = document.getElementById('label');
+  const fill = document.getElementById('fill');
+  const slot = document.getElementById('dragon');
+
+  slot.innerHTML = EyePlusDino.dinoMarkup({ variant: 'dragon', uid: 'drg' });
+  slot.className = 'rider ' + EyePlusDino.poseClass('blink');
+
+  function clock(ms) {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+
+  window.eyeplus.onFocusTick(({ remainingMs, progress }) => {
+    stage.classList.remove('done');
+    timeEl.textContent = clock(remainingMs);
+    fill.style.width = Math.min(100, progress * 100) + '%';
+  });
+
+  window.eyeplus.onFocusEnd(({ totalMs }) => {
+    stage.classList.add('done');
+    timeEl.textContent = 'done!';
+    labelEl.textContent = `${Math.round(totalMs / 60000)} min focused`;
+    fill.style.width = '100%';
+    slot.className = 'rider ' + EyePlusDino.poseClass('cheer');
+  });
+
+  /**
+   * The window is click-through so it never blocks the tabs underneath. We keep
+   * receiving mouse *move* events though (forward:true), so we can ask main to
+   * make the window clickable only while the pointer is actually on the pill.
+   */
+  let over = false;
+  function setOver(next) {
+    if (next === over) return;
+    over = next;
+    window.eyeplus.setHover(next);
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    const r = pill.getBoundingClientRect();
+    setOver(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+  });
+  window.addEventListener('mouseleave', () => setOver(false));
+
+  document.getElementById('plus').onclick = () => window.eyeplus.extendFocus(10);
+  document.getElementById('stop').onclick = () => window.eyeplus.stopFocus();
+</script>
+</body>
+</html>

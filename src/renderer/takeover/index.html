@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyePlus — look away</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  html, body { width: 100%; height: 100%; background: var(--cream); overflow: hidden; }
+  #wrap {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px;
+  }
+
+  .scene { position: relative; display: flex; align-items: flex-end; gap: 10px; }
+  .scene .dino-svg { width: 330px; height: 290px; }
+
+  /* The thing the dino is staring at: far away, out of a window. */
+  .window-frame {
+    width: 250px; height: 200px;
+    background: linear-gradient(#BFEBFF 0%, #E8F7FF 68%, #CFEFC9 68%, #A9E4A2 100%);
+    border: var(--stroke) solid var(--ink);
+    border-radius: 18px;
+    box-shadow: var(--drop);
+    position: relative; overflow: hidden;
+    margin-bottom: 26px;
+  }
+  .window-frame::after {
+    content: ''; position: absolute; inset: 0;
+    border-left: var(--stroke) solid var(--ink);
+    border-top: var(--stroke) solid var(--ink);
+    width: 50%; height: 68%;
+    box-sizing: border-box; pointer-events: none;
+  }
+  .sun { position: absolute; top: 22px; right: 26px; width: 44px; height: 44px;
+         background: var(--yellow); border: var(--stroke) solid var(--ink); border-radius: 50%; }
+  .hill { position: absolute; bottom: -28px; left: -18px; width: 150px; height: 92px;
+          background: var(--green); border: var(--stroke) solid var(--ink); border-radius: 50%; }
+  .hill.two { left: 96px; bottom: -36px; width: 170px; background: var(--green-dark); }
+
+  .headline { font-size: 44px; font-weight: 700; margin-top: 4px; text-align: center; }
+  .line { font-size: 21px; opacity: .75; text-align: center; margin-top: -2px; }
+
+  /* countdown ring */
+  .ring-wrap { position: relative; width: 150px; height: 150px; margin-top: 6px; }
+  .ring { transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-linecap: round; }
+  .ring .bg { stroke: #EADFC8; stroke-width: 15; }
+  .ring .fg { stroke: var(--green); stroke-width: 15; transition: stroke-dashoffset .95s linear; }
+  .ring .edge { fill: none; stroke: var(--ink); stroke-width: 4; }
+  .count {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 52px; font-weight: 700;
+  }
+
+  .skip {
+    position: absolute; bottom: 30px; right: 34px;
+    font-size: 13px; opacity: .5;
+  }
+  .hold-btn {
+    position: relative; overflow: hidden;
+    background: var(--paper); border: 3px solid var(--ink); border-radius: 999px;
+    font-family: var(--font); font-weight: 600; font-size: 13px; color: var(--ink);
+    padding: 7px 15px; cursor: pointer;
+  }
+  .hold-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    background: var(--pink); opacity: .55;
+  }
+  .hold-btn span { position: relative; }
+
+  .confetti {
+    position: absolute; width: 13px; height: 17px;
+    border: 2.5px solid var(--ink); border-radius: 3px;
+    animation: fall 1.5s ease-in forwards;
+  }
+  @keyframes fall {
+    0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(85vh) rotate(640deg); opacity: 0; }
+  }
+  body.secondary .skip, body.secondary .count, body.secondary .ring-wrap { display: none; }
+</style>
+</head>
+<body>
+  <div id="wrap">
+    <div class="scene">
+      <div class="window-frame">
+        <div class="sun"></div>
+        <div class="hill"></div>
+        <div class="hill two"></div>
+      </div>
+      <div id="dino"></div>
+    </div>
+
+    <div class="headline" id="headline">Look away!</div>
+    <div class="line" id="line">Find something far away and stare at it.</div>
+
+    <div class="ring-wrap">
+      <svg class="ring" viewBox="0 0 150 150" width="150" height="150">
+        <circle class="bg" cx="75" cy="75" r="62"></circle>
+        <circle class="fg" id="fg" cx="75" cy="75" r="62"></circle>
+        <circle class="edge" cx="75" cy="75" r="70.5"></circle>
+        <circle class="edge" cx="75" cy="75" r="54"></circle>
+      </svg>
+      <div class="count" id="count">30</div>
+    </div>
+  </div>
+
+  <div class="skip">
+    <button class="hold-btn" id="hold">
+      <div class="hold-fill" id="holdFill"></div>
+      <span>hold to skip</span>
+    </button>
+  </div>
+
+<script src="../shared/dino.js"></script>
+<script>
+  const R = 62;
+  const CIRC = 2 * Math.PI * R;
+  const fg = document.getElementById('fg');
+  const count = document.getElementById('count');
+  const headline = document.getElementById('headline');
+  const line = document.getElementById('line');
+  const wrap = document.getElementById('wrap');
+  const slot = document.getElementById('dino');
+  const holdBtn = document.getElementById('hold');
+  const holdFill = document.getElementById('holdFill');
+
+  fg.style.strokeDasharray = CIRC;
+  fg.style.strokeDashoffset = 0;
+
+  let name = 'Rexy';
+  let ended = false;
+
+  function setDino(variant, pose) {
+    slot.innerHTML = EyePlusDino.dinoMarkup({ variant, uid: 'take' });
+    slot.className = EyePlusDino.poseClass(pose);
+  }
+  setDino('dino', 'lookaway');
+
+  window.eyeplus.onNudge((p) => {
+    name = p.dinoName || name;
+    if (!p.isPrimary) document.body.classList.add('secondary');
+    count.textContent = p.breakSeconds;
+    line.textContent = p.line || line.textContent;
+    headline.textContent = p.accepted ? 'Nice one — look away!' : 'Okay, that is enough.';
+    setDino(p.accepted ? 'dino' : 'strict', 'lookaway');
+    wrap.classList.add('enter');
+  });
+
+  window.eyeplus.onBreakTick(({ remainingMs, totalMs }) => {
+    if (ended) return;
+    const left = Math.ceil(remainingMs / 1000);
+    count.textContent = left;
+    fg.style.strokeDashoffset = CIRC * (1 - remainingMs / totalMs);
+  });
+
+  window.eyeplus.onBreakEnd((p) => {
+    ended = true;
+    headline.textContent = 'Eyes refreshed!';
+    line.textContent = `${p.dinoName || name} is proud of you. Back to it.`;
+    count.textContent = '✓';
+    fg.style.strokeDashoffset = CIRC;
+    setDino('dino', 'cheer');
+    burst();
+  });
+
+  function burst() {
+    const colors = ['#5FD35A', '#FF8A3D', '#FF5C8A', '#5BC8F5', '#FFC13D', '#A57BF0'];
+    for (let i = 0; i < 60; i++) {
+      const bit = document.createElement('div');
+      bit.className = 'confetti';
+      bit.style.left = Math.random() * 100 + 'vw';
+      bit.style.top = '-30px';
+      bit.style.background = colors[i % colors.length];
+      bit.style.animationDelay = Math.random() * 0.5 + 's';
+      document.body.appendChild(bit);
+      setTimeout(() => bit.remove(), 2400);
+    }
+  }
+
+  /* ---- skipping takes a deliberate 2-second hold, never a reflex click ---- */
+  const HOLD_MS = 2000;
+  let holdStart = 0;
+  let raf = null;
+
+  function beginHold() {
+    if (ended || holdStart) return;
+    holdStart = performance.now();
+    const step = (now) => {
+      const pct = Math.min(1, (now - holdStart) / HOLD_MS);
+      holdFill.style.width = pct * 100 + '%';
+      if (pct >= 1) { endHold(); window.eyeplus.skipBreak(); return; }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  function endHold() {
+    holdStart = 0;
+    cancelAnimationFrame(raf);
+    holdFill.style.width = '0%';
+  }
+
+  holdBtn.addEventListener('mousedown', beginHold);
+  holdBtn.addEventListener('mouseup', endHold);
+  holdBtn.addEventListener('mouseleave', endHold);
+
+  // This window has real focus, so plain key events are enough -- no global grab.
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !e.repeat) beginHold();
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Escape') endHold();
+  });
+</script>
+</body>
+</html>

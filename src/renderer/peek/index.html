@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyePlus cue</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  html, body { width: 100%; height: 100%; background: transparent; }
+  #stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: flex-start;
+    padding: 0 14px 0 10px;
+    opacity: 0;
+  }
+  #stage.on { opacity: 1; }
+  .bubble {
+    max-width: 330px;
+    margin-left: 34px;
+    margin-bottom: 8px;
+    font-size: 19px;
+  }
+  .dino-svg { width: 250px; height: 195px; margin-left: -6px; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div class="bubble" id="say">Blink!</div>
+    <div id="dino"></div>
+  </div>
+
+<script src="../shared/dino.js"></script>
+<script>
+  const stage = document.getElementById('stage');
+  const say = document.getElementById('say');
+  const slot = document.getElementById('dino');
+  slot.innerHTML = EyePlusDino.dinoMarkup({ variant: 'dino', uid: 'peek' });
+
+  let leaveTimer = null;
+
+  window.eyeplus.onCue((cue) => {
+    clearTimeout(leaveTimer);
+    say.textContent = cue.text;
+
+    // Reset the pose classes so a repeated cue replays its animation.
+    stage.className = '';
+    void stage.offsetWidth; // force reflow so the entrance runs again
+    stage.classList.add('on', EyePlusDino.poseClass(cue.pose), 'enter');
+
+    leaveTimer = setTimeout(() => {
+      stage.classList.remove('enter');
+      stage.classList.add('leave');
+    }, Math.max(800, cue.visibleMs - 400));
+  });
+</script>
+</body>
+</html>

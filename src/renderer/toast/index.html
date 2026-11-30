@@ -1,0 +1,155 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>EyePlus break</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+  html, body { width: 100%; height: 100%; background: transparent; }
+  #stage { position: absolute; inset: 10px; opacity: 0; }
+  #stage.on { opacity: 1; }
+
+  .card {
+    position: relative;
+    height: 100%;
+    display: grid;
+    grid-template-columns: 116px 1fr;
+    gap: 6px;
+    padding: 16px 18px 14px 10px;
+    overflow: hidden;
+  }
+  .art { align-self: center; }
+  .art .dino-svg { width: 132px; height: 118px; margin: 0 0 0 -10px; }
+
+  .right { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; }
+  .title { font-size: 21px; font-weight: 700; line-height: 1.15; }
+  .sub { font-size: 14px; opacity: .72; margin-top: -4px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { font-size: 12px; opacity: .62; margin-top: 2px; }
+
+  .x {
+    position: absolute; top: 9px; right: 11px;
+    width: 27px; height: 27px; border-radius: 50%;
+    border: 3px solid var(--ink); background: var(--paper);
+    font-size: 14px; font-weight: 700; line-height: 1;
+    cursor: pointer; padding: 0;
+  }
+  .x:hover { background: var(--pink); color: var(--paper); }
+
+  /* How long until it gives up and records a strike. */
+  .fuse { position: absolute; left: 0; bottom: 0; height: 7px; background: var(--orange); width: 100%; }
+
+  /* Level 2: bigger, louder, more dino. */
+  body.big .card { grid-template-columns: 200px 1fr; padding: 20px 24px 20px 10px; }
+  body.big .art .dino-svg { width: 206px; height: 182px; margin-left: -14px; }
+  body.big .title { font-size: 29px; }
+  body.big .sub { font-size: 16px; }
+  body.big .btn { font-size: 19px; padding: 13px 26px; }
+  body.big .fuse { background: var(--pink); height: 9px; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div class="card">
+      <button class="x" id="close" title="Dismiss (Esc)">✕</button>
+      <div class="art" id="dino"></div>
+      <div class="right">
+        <div>
+          <div class="title" id="title">Look away for 30s?</div>
+          <div class="sub" id="sub">Something far away. Your eyes will thank you.</div>
+        </div>
+        <div class="row">
+          <button class="btn btn--go" id="ok">Okay!</button>
+          <button class="btn btn--ghost btn--sm" id="snooze">5 more min</button>
+        </div>
+        <div class="hint"><span class="kbd">Space</span> yes · <span class="kbd">Esc</span> not now</div>
+      </div>
+      <div class="fuse" id="fuse"></div>
+    </div>
+  </div>
+
+<script src="../shared/dino.js"></script>
+<script>
+  const stage = document.getElementById('stage');
+  const slot = document.getElementById('dino');
+  const fuse = document.getElementById('fuse');
+  const title = document.getElementById('title');
+  const sub = document.getElementById('sub');
+  const snoozeBtn = document.getElementById('snooze');
+
+  const TIMEOUT = { 1: 20000, 2: 30000 };
+  let current = 1;
+
+  /** A short, soft, cartoon-ish chime. Synthesised so we ship no audio files. */
+  function chime(volume) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [784, 1047].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.11;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(volume * 0.3, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.45);
+      });
+    } catch { /* no audio device: silence is fine */ }
+  }
+
+  function render(p) {
+    current = p.level;
+    document.body.classList.toggle('big', p.level >= 2);
+    slot.innerHTML = EyePlusDino.dinoMarkup({
+      variant: p.level >= 2 ? 'strict' : 'dino',
+      uid: 'toast' + p.level,
+    });
+
+    title.textContent = p.level >= 2
+      ? `Hey! ${p.breakSeconds} seconds. Now.`
+      : `Look away for ${p.breakSeconds}s?`;
+    sub.textContent = p.level >= 2
+      ? `That is ${p.strikes} skipped in a row. ${p.dinoName} is getting twitchy.`
+      : p.line;
+
+    snoozeBtn.style.display = p.snoozesLeft > 0 ? '' : 'none';
+    snoozeBtn.textContent = p.snoozesLeft > 1 ? '5 more min' : '5 min (last one)';
+
+    stage.className = '';
+    void stage.offsetWidth;
+    stage.classList.add('on', 'enter', EyePlusDino.poseClass(p.level >= 2 ? 'lookaway' : 'blink'));
+
+    // Restart the fuse animation from full width.
+    fuse.style.transition = 'none';
+    fuse.style.width = '100%';
+    void fuse.offsetWidth;
+    fuse.style.transition = `width ${TIMEOUT[p.level] || 20000}ms linear`;
+    fuse.style.width = '0%';
+
+    if (p.soundEnabled && p.level >= 2) chime(p.volume);
+  }
+
+  const respond = (what) => {
+    stage.classList.add('leave');
+    window.eyeplus.respond(what);
+  };
+
+  document.getElementById('ok').onclick = () => respond('accept');
+  document.getElementById('snooze').onclick = () => respond('snooze');
+  document.getElementById('close').onclick = () => respond('dismiss');
+
+  // The window is shown inactive so it rarely has focus, but if the user does
+  // click it these still work. Esc/Space are also held globally by main.
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); respond('accept'); }
+    if (e.code === 'Escape') { e.preventDefault(); respond('dismiss'); }
+  });
+
+  window.eyeplus.onNudge(render);
+  window.eyeplus.onDismiss(() => stage.classList.add('leave'));
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+/* EyePlus design system: chunky, high-contrast, unapologetically toybox. */
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
+
+:root {
+  --ink: #2B2118;
+  --cream: #FFF6E5;
+  --paper: #FFFDF7;
+  --green: #5FD35A;
+  --green-dark: #3FA83C;
+  --orange: #FF8A3D;
+  --pink: #FF5C8A;
+  --sky: #5BC8F5;
+  --yellow: #FFC13D;
+  --red: #FF4D3D;
+  --purple: #A57BF0;
+
+  --stroke: 4px;
+  --radius: 22px;
+  --drop: 0 6px 0 var(--ink);
+  --drop-sm: 0 4px 0 var(--ink);
+  --font: 'Fredoka', 'Baloo 2', 'Comic Sans MS', 'Trebuchet MS', system-ui, sans-serif;
+  --spring: cubic-bezier(.34, 1.8, .44, 1);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--ink);
+  background: transparent;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* ---- the sticker card everything sits on ---- */
+.card {
+  background: var(--paper);
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--drop);
+}
+
+/* ---- chunky buttons ---- */
+.btn {
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 17px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: var(--stroke) solid var(--ink);
+  border-radius: 999px;
+  padding: 11px 22px;
+  box-shadow: var(--drop-sm);
+  cursor: pointer;
+  transition: transform .12s var(--spring), box-shadow .12s ease, filter .12s ease;
+}
+.btn:hover { filter: brightness(1.06); transform: translateY(-2px); box-shadow: 0 6px 0 var(--ink); }
+.btn:active { transform: translateY(4px); box-shadow: 0 0 0 var(--ink); }
+.btn--go { background: var(--green); }
+.btn--ghost { background: var(--paper); }
+.btn--danger { background: var(--red); color: var(--paper); }
+.btn--sm { font-size: 14px; padding: 8px 15px; border-width: 3px; }
+
+.kbd {
+  display: inline-block;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--ink);
+  padding: 1px 7px;
+  margin: 0 2px;
+}
+
+/* ---- speech bubble ---- */
+.bubble {
+  position: relative;
+  background: var(--paper);
+  border: var(--stroke) solid var(--ink);
+  border-radius: 20px;
+  box-shadow: var(--drop-sm);
+  padding: 13px 17px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.28;
+}
+.bubble::after,
+.bubble::before {
+  content: '';
+  position: absolute;
+  bottom: -17px;
+  left: 32px;
+  border: 9px solid transparent;
+  border-top-color: var(--ink);
+}
+.bubble::before { bottom: -16px; border-top-color: var(--paper); z-index: 1; margin-bottom: -1px; }
+
+/* ================= THE DINO ================= */
+.dino-svg { display: block; overflow: visible; }
+.dino-root { transform-box: fill-box; transform-origin: 50% 90%; }
+
+/* Idle: a slow breath so it never looks like a dead sticker. */
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  50%      { transform: scale(1.025, .975) translateY(2px); }
+}
+.dino-root { animation: breathe 3.4s ease-in-out infinite; }
+
+/* Entrance: squash in from the edge. */
+@keyframes pop-in {
+  0%   { transform: translateY(70%) scale(.7, 1.25); opacity: 0; }
+  55%  { transform: translateY(-8%) scale(1.12, .88); opacity: 1; }
+  75%  { transform: translateY(3%)  scale(.96, 1.04); }
+  100% { transform: translateY(0)   scale(1, 1); opacity: 1; }
+}
+@keyframes pop-out {
+  0%   { transform: translateY(0) scale(1, 1); opacity: 1; }
+  30%  { transform: translateY(-10%) scale(1.1, .9); opacity: 1; }
+  100% { transform: translateY(80%) scale(.72, 1.22); opacity: 0; }
+}
+.enter { animation: pop-in .62s var(--spring) both; }
+.leave { animation: pop-out .42s ease-in both; }
+
+/* ---- eyelid: a rect sliding down inside a clip of the eye ---- */
+.lid { transform: translateY(-52px); }
+
+@keyframes blink-thrice {
+  0%, 8%    { transform: translateY(-52px); }
+  14%, 20%  { transform: translateY(0); }
+  26%, 40%  { transform: translateY(-52px); }
+  46%, 52%  { transform: translateY(0); }
+  58%, 72%  { transform: translateY(-52px); }
+  78%, 86%  { transform: translateY(0); }
+  94%, 100% { transform: translateY(-52px); }
+}
+@keyframes squeeze-shut {
+  0%, 10%   { transform: translateY(-52px); }
+  22%, 78%  { transform: translateY(0); }
+  92%, 100% { transform: translateY(-52px); }
+}
+.pose-blink   .lid { animation: blink-thrice 3.4s ease-in-out infinite; }
+.pose-squeeze .lid { animation: squeeze-shut 3.2s ease-in-out infinite; }
+
+/* ---- posture: slump, then spring upright ---- */
+@keyframes straighten {
+  0%, 22%  { transform: translateY(11px) scaleY(.9) skewX(7deg); }
+  38%      { transform: translateY(-7px) scaleY(1.07) skewX(-2deg); }
+  50%, 88% { transform: translateY(0) scaleY(1) skewX(0deg); }
+  100%     { transform: translateY(11px) scaleY(.9) skewX(7deg); }
+}
+.pose-posture .dino-root { animation: straighten 3.6s var(--spring) infinite; }
+
+@keyframes shoulder-roll {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  25%      { transform: rotate(-7deg) translateY(-5px); }
+  60%      { transform: rotate(6deg) translateY(-2px); }
+}
+.pose-shoulders .dino-root { animation: shoulder-roll 2.6s ease-in-out infinite; }
+
+@keyframes neck-tilt {
+  0%, 100% { transform: rotate(0deg); }
+  30%      { transform: rotate(-15deg); }
+  70%      { transform: rotate(15deg); }
+}
+.pose-neck .head { animation: neck-tilt 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 30% 90%; }
+
+/* ---- look away: head turns and the pupil follows ---- */
+@keyframes head-turn {
+  0%, 12%  { transform: rotate(0deg) translateX(0); }
+  40%, 88% { transform: rotate(-13deg) translateX(-8px); }
+  100%     { transform: rotate(0deg) translateX(0); }
+}
+@keyframes pupil-away {
+  0%, 12%  { transform: translate(0, 0); }
+  40%, 88% { transform: translate(-11px, -4px); }
+  100%     { transform: translate(0, 0); }
+}
+.pose-lookaway .head  { animation: head-turn 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 25% 85%; }
+.pose-lookaway .pupil { animation: pupil-away 5s ease-in-out infinite; transform-box: fill-box; }
+
+/* ---- cheer ---- */
+@keyframes cheer-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30%      { transform: translateY(-26px) scale(.92, 1.1); }
+  55%      { transform: translateY(0) scale(1.12, .88); }
+  75%      { transform: translateY(-9px) scale(.97, 1.03); }
+}
+.pose-cheer .dino-root { animation: cheer-hop .95s var(--spring) infinite; }
+
+/* Strict dino: brows down, slight forward lean. */
+.variant-strict .brow { opacity: 1; }
+.brow { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dino-root, .lid, .head, .pupil { animation: none !important; }
+  .enter, .leave { animation-duration: .01s; }
+}
