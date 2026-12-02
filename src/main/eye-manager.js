@@ -1,89 +1,61 @@
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, ipcMain, protocol, session } = require('electron');
+const { spawn } = require('child_process');
+const { app } = require('electron');
 const { EyeMonitor } = require('./core/eye-monitor');
 
-const ROOT = path.join(__dirname, '..', '..');
-const MOUNTS = {
-  eye: path.join(ROOT, 'src', 'renderer', 'eye'),
-  mp: path.join(ROOT, 'node_modules', '@mediapipe', 'tasks-vision'),
-  models: path.join(ROOT, 'assets', 'models'),
-};
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
-const PARTITION = 'rexy-eye';
-const own = (u) => String(u || '').startsWith('rexy://app');
-
-// Must run before app ready. A secure origin is what lets the page use the camera.
-protocol.registerSchemesAsPrivileged([{ scheme: 'rexy', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
-
+/**
+ * Starts and stops Rexy's eye. The camera and MediaPipe live in a separate process
+ * (see eye-host.js) that only exists while the camera is on, so with the camera off
+ * Rexy is back to its plain reminder-app size. Judging posture stays in here.
+ */
 class EyeManager {
   constructor({ onAlert, onCalibrated, log = console.log }) {
     this.onAlert = onAlert; this.onCalibrated = onCalibrated; this.log = log;
     this.monitor = new EyeMonitor();
-    this.win = null; this.wanted = false; this.closing = null; this.retry = null; this.fails = 0;
+    this.child = null; this.wanted = false; this.closing = false; this.retry = null; this.fails = 0;
     this.info = { status: 'off', face: false, fps: 0, message: '' };
     this.lastSample = 0; this.startedAt = 0; this.alerting = false;
-    this.ready = false;
-    const mine = (e) => this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
-    ipcMain.on('eye:sample', (e, s) => { if (mine(e) && !this.closing) this.sample(s); });
-    ipcMain.on('eye:status', (e, s) => { if (mine(e)) this.status(s); });
-  }
-
-  /**
-   * The camera page lives in its own session: it may use the camera (video only) and
-   * load Rexy's own files, and nothing else. No network, no microphone.
-   */
-  setup() {
-    if (this.ready) return;
-    this.ready = true;
-    const s = session.fromPartition(PARTITION);
-    s.protocol.handle('rexy', (req) => {
-      const [mount, ...rest] = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '').split('/');
-      const base = MOUNTS[mount], file = base && path.join(base, ...rest);
-      if (!file || !file.startsWith(base + path.sep)) return new Response('', { status: 404 });
-      return fs.promises.readFile(file).then(
-        (b) => new Response(b, { headers: { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' } }),
-        () => new Response('', { status: 404 }),
-      );
-    });
-    s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(rexy|blob|data|devtools):/.test(d.url) }));
-    s.setPermissionCheckHandler((_w, p, origin, d) => p === 'media' && own(origin) && (!d || !d.mediaType || d.mediaType === 'video'));
-    s.setPermissionRequestHandler((wc, p, cb, d) => {
-      const types = (d && d.mediaTypes) || [];
-      cb(p === 'media' && own(d && d.requestingUrl) && types.length > 0 && types.every((t) => t === 'video'));
-    });
   }
 
   /** Called every tick with whether the camera should be on. */
   want(on) {
     this.wanted = on;
-    if (!on) { clearTimeout(this.retry); this.retry = null; this.fails = 0; if (this.win) this.close(); else this.info.status = 'off'; return; }
-    if (!this.win && !this.retry && !this.closing) this.open();
+    if (!on) { clearTimeout(this.retry); this.retry = null; this.fails = 0; if (this.child) this.close(); else this.info.status = 'off'; return; }
+    if (!this.child && !this.retry) this.open();
     // A stalled stream looks like a healthy one unless somebody checks.
     const quiet = Date.now() - Math.max(this.lastSample, this.startedAt);
-    if (this.win && !this.closing && quiet > (this.info.status === 'watching' ? 8_000 : 45_000)) this.lost('no frames');
+    if (this.child && !this.closing && quiet > (this.info.status === 'watching' ? 8_000 : 45_000)) this.lost('no frames');
   }
 
   open() {
-    this.setup();
     this.info = { status: 'starting', face: false, fps: 0, message: '' };
     this.startedAt = Date.now();
     this.monitor.restart();
-    const win = new BrowserWindow({
-      show: false, width: 320, height: 240,
-      webPreferences: { partition: PARTITION, preload: path.join(__dirname, '..', 'preload', 'eye-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+    // Packaged: EyePlus.exe always runs its own app. From source: electron.exe needs the app path.
+    const args = app.isPackaged ? ['--rexy-eye-host'] : [path.join(__dirname, '..', '..'), '--rexy-eye-host'];
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env, windowsHide: true });
+    this.child = child;
+    this.closing = false;
+    child.on('message', (m) => {
+      if (this.child !== child) return;
+      if (m.sample && !this.closing) this.sample(m.sample);
+      if (m.status) this.status(m.status);
     });
-    this.win = win;
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    win.webContents.on('console-message', (e) => { if (e.level === 'error' && !/XNNPACK/.test(e.message)) this.log('[eye] ' + e.message); });
-    win.webContents.on('render-process-gone', () => { if (this.win === win) this.lost('camera window stopped'); });
-    win.loadURL('rexy://app/eye/index.html').catch((e) => this.lost(e.message));
+    child.on('error', (e) => { if (this.child === child) this.lost(e.message); });
+    child.on('exit', (code) => {
+      if (this.child !== child) return;
+      this.child = null;
+      if (this.closing) { this.closing = false; return; }
+      this.lost(`camera process ended (${code})`);
+    });
   }
 
   status(s) {
-    if (s.stopped) { if (this.closing) this.closing(); return; }
+    if (s.log) { this.log('[eye] ' + s.log); return; }
     if (s.lost) { this.lost(s.lost); return; }
     if (s.error) { this.info.message = s.error; this.log('[eye] ' + s.error); }
     if (s.started) { this.info.status = 'watching'; this.fails = 0; this.log('[eye] watching'); }
@@ -91,7 +63,7 @@ class EyeManager {
   }
 
   lost(why) {
-    if (this.closing || !this.win) return;
+    if (this.closing && !this.child) return;
     this.log('[eye] camera lost: ' + why);
     this.monitor.restart();
     this.fails++;
@@ -102,19 +74,23 @@ class EyeManager {
     this.retry = setTimeout(() => { this.retry = null; if (this.wanted) this.want(true); }, wait);
   }
 
-  /** Ask the page to switch the sensor and LED off, but never wait forever. */
+  /** Ask the camera process to switch the camera off and exit; force it after three seconds. */
   close(status = 'off', message = '') {
-    if (!this.win || this.closing) return;
-    const win = this.win;
     this.endCalibration({ ok: false, reason: 'The camera was switched off.' });
     this.info = { status, face: false, fps: 0, message };
-    const finish = () => { clearTimeout(timer); this.closing = null; if (this.win === win) this.win = null; if (!win.isDestroyed()) win.destroy(); };
-    const timer = setTimeout(finish, 2_000);
-    this.closing = finish;
-    if (!win.isDestroyed() && !win.webContents.isCrashed()) win.webContents.send('eye:stop');
+    const child = this.child;
+    if (!child) return;
+    if (this.closing) return;
+    this.closing = true;
+    try { child.send('stop'); } catch { /* already gone */ }
+    const timer = setTimeout(() => { if (child.exitCode === null) child.kill(); }, 3_000);
+    child.once('exit', () => clearTimeout(timer));
   }
 
-  destroy() { clearTimeout(this.retry); this.wanted = false; if (this.win && !this.win.isDestroyed()) this.win.destroy(); this.win = null; }
+  destroy() {
+    clearTimeout(this.retry); this.wanted = false;
+    if (this.child) { this.closing = true; try { this.child.kill(); } catch { /* gone */ } this.child = null; }
+  }
 
   calibrate() {
     if (this.info.status !== 'watching') return false;

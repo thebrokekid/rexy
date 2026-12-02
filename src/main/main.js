@@ -1,5 +1,12 @@
 'use strict';
 
+// Rexy's eye runs in its own short-lived copy of the app (see eye-host.js), so turning the
+// camera off gives every byte it used back to Windows.
+if (process.argv.includes('--rexy-eye-host')) {
+  require('./eye-host');
+  return;
+}
+
 const path = require('path');
 const {
   app, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, Notification, session,
