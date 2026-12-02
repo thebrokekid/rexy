@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'">
 <title>EyePlus</title>
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
@@ -47,6 +48,9 @@
   .pane.on { display: block; }
   h2 { font-size: 26px; margin: 0 0 4px; }
   .lede { font-size: 14px; opacity: .65; margin: 0 0 18px; }
+  .power { margin-bottom: 18px; }
+  .power.off { background: #FFE3E3; }
+  .power .lab { font-size: 20px; }
 
   .panel { background: var(--paper); border: var(--stroke) solid var(--ink);
            border-radius: var(--radius); box-shadow: var(--drop); padding: 18px 20px; margin-bottom: 18px; }
@@ -132,6 +136,7 @@
     <nav class="side">
       <button class="navbtn on" data-pane="today">🏠 Today</button>
       <button class="navbtn" data-pane="focus">🔥 Focus</button>
+      <button class="navbtn" data-pane="eye">👁 Rexy's eye</button>
       <button class="navbtn" data-pane="timings">⏱ Timings</button>
       <button class="navbtn" data-pane="reminders">🔔 Reminders</button>
       <div class="grow"></div>
@@ -143,6 +148,16 @@
       <section class="pane on" id="pane-today">
         <h2>Today</h2>
         <p class="lede">How your eyes are doing.</p>
+
+        <div class="panel power" id="powerPanel">
+          <div class="field" style="border:none;padding:0">
+            <div>
+              <div class="lab" id="powerLab">Rexy is on</div>
+              <div class="desc" id="powerDesc">Reminders, breaks and the camera are running.</div>
+            </div>
+            <div class="ctl"><button class="btn" id="powerBtn">Turn off</button></div>
+          </div>
+        </div>
 
         <div class="panel">
           <div class="hero">
@@ -214,6 +229,44 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ================= EYE ================= -->
+      <section class="pane" id="pane-eye">
+        <h2>Rexy's eye</h2>
+        <p class="lede">Watches posture and blinks through the PS3 Eye. Pictures stay in memory and are never saved or sent.</p>
+        <div class="panel">
+          <h3>👁 Camera</h3>
+          <div class="field">
+            <div><div class="lab">Let Rexy watch</div><div class="desc">Master switch. Off means the camera is off. Also in the tray menu.</div></div>
+            <div class="ctl"><div class="toggle eyetoggle" id="e_eyeEnabled"><i></i></div></div>
+          </div>
+          <div class="field">
+            <div><div class="lab" id="eyeStatus">Off</div><div class="desc" id="eyeDetail"></div></div>
+            <div class="ctl"><button class="btn btn--sm btn--go" id="eyeCal">Calibrate</button></div>
+          </div>
+          <div class="note">Sit well, face the screen and press Calibrate. Do it again if you move the camera, chair or screen. Posture alerts stay silent until then.</div>
+        </div>
+        <div class="panel">
+          <h3>📣 Tell me when</h3>
+          <div class="field">
+            <div><div class="lab">I lean into the screen</div><div class="desc">20% closer than calibrated, for 10 seconds.</div></div>
+            <div class="ctl"><div class="toggle eyetoggle" id="e_eyeLean"><i></i></div></div>
+          </div>
+          <div class="field">
+            <div><div class="lab">My jaw drops</div><div class="desc">Head tilted 15° down, for 15 seconds.</div></div>
+            <div class="ctl"><div class="toggle eyetoggle" id="e_eyeJaw"><i></i></div></div>
+          </div>
+          <div class="field">
+            <div><div class="lab">My shoulders drop</div><div class="desc">Clearly lower, for 20 seconds. Both must be in view.</div></div>
+            <div class="ctl"><div class="toggle eyetoggle" id="e_eyeShoulders"><i></i></div></div>
+          </div>
+          <div class="field">
+            <div><div class="lab">I stop blinking</div><div class="desc">No blink for 12 seconds, or under 8 a minute.</div></div>
+            <div class="ctl"><div class="toggle eyetoggle" id="e_eyeBlink"><i></i></div></div>
+          </div>
+          <div class="note">At most one alert every 2 minutes, and the same one every 5. When Rexy is unsure it says nothing.</div>
         </div>
       </section>
 
@@ -528,7 +581,9 @@
       : taken > 0 ? `${taken} break${taken > 1 ? 's' : ''} done. Keep going.`
       : `${name} is watching your eyes.`;
 
-    if (st.paused) {
+    if (st.off) {
+      $('heroNext').textContent = 'Switched off — nothing will run.';
+    } else if (st.paused) {
       $('heroNext').textContent = 'Paused — nothing will interrupt you.';
     } else if (st.phase === 'breaking') {
       $('heroNext').textContent = 'Break in progress. Look away!';
@@ -544,7 +599,7 @@
         + (streak > 14 ? `<span style="font-size:12px;opacity:.6;align-self:center">+${streak - 14}</span>` : '')
       : '';
 
-    $('pausedNote').style.display = st.paused ? '' : 'none';
+    $('pausedNote').style.display = st.paused && !st.off ? '' : 'none';
   }
 
   /* ---------- focus ---------- */
@@ -599,6 +654,41 @@
   $('aBig').onclick = () => window.eyeplus.previewNudge(2);
   $('aPause').onclick = () => window.eyeplus.pause(30);
   $('aResume').onclick = () => window.eyeplus.resume();
+  $('powerBtn').onclick = () => window.eyeplus.setPower(Boolean(state && state.off));
+
+  function paintPower(st) {
+    $('powerPanel').classList.toggle('off', st.off);
+    $('powerLab').textContent = st.off ? 'Rexy is off' : 'Rexy is on';
+    $('powerDesc').textContent = st.off
+      ? 'Nothing runs: no reminders, no breaks, no camera. Rexy will nudge you after 2 days off.'
+      : 'Reminders, breaks and the camera (if enabled) are running.';
+    $('powerBtn').textContent = st.off ? 'Turn on' : 'Turn off';
+    $('powerBtn').className = st.off ? 'btn btn--go' : 'btn';
+  }
+
+  /* ---------- Rexy's eye ---------- */
+  // Saved at once, not debounced: an off switch must never be lost.
+  document.querySelectorAll('.eyetoggle').forEach((el) => {
+    el.onclick = async () => {
+      const on = !el.classList.contains('on');
+      el.classList.toggle('on', on);
+      const next = await window.eyeplus.saveSettings({ [el.id.slice(2)]: on });
+      if (next) settings = next;
+    };
+  });
+  $('eyeCal').onclick = () => window.eyeplus.calibrateEye();
+  const EYE_WORDS = { off: 'Camera off', starting: 'Starting the camera…', watching: 'Watching', reconnecting: 'Camera lost, reconnecting…' };
+
+  function paintEye(st) {
+    document.querySelectorAll('.eyetoggle').forEach((el) => el.classList.toggle('on', Boolean(st.settings[el.id.slice(2)])));
+    const e = st.eye;
+    $('eyeStatus').textContent = EYE_WORDS[e.status] || e.status;
+    $('eyeDetail').textContent = [
+      e.status === 'watching' ? (e.face ? 'I can see you' : 'I cannot see one clear face') + `, ${e.fps} fps` : '',
+      e.calibrated ? 'calibrated' : 'not calibrated yet', e.message,
+    ].filter(Boolean).join(' · ');
+    $('eyeCal').disabled = e.status !== 'watching' || e.calibrating;
+  }
 
   /* ---------- boot ---------- */
   function apply(st) {
@@ -606,6 +696,8 @@
     if (!settings) { settings = st.settings; fill(settings); }
     paintToday(st);
     paintFocus(st);
+    paintEye(st);
+    paintPower(st);
   }
 
   bind();

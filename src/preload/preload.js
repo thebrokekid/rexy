@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('eyeplus', {
   extendFocus: (minutes) => ipcRenderer.send('focus:extend', minutes),
   pause: (minutes) => ipcRenderer.send('app:pause', minutes),
   resume: () => ipcRenderer.send('app:resume'),
+  setPower: (on) => ipcRenderer.send('app:power', on),
   setHover: (isOver) => ipcRenderer.send('window:hover', isOver),
   openControl: () => ipcRenderer.send('window:control'),
   closeControl: () => ipcRenderer.send('window:close-control'),
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld('eyeplus', {
   getState: () => ipcRenderer.invoke('state:get'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
+  calibrateEye: () => ipcRenderer.invoke('eye:calibrate'),
   previewCue: () => ipcRenderer.invoke('preview:cue'),
   previewNudge: (level) => ipcRenderer.invoke('preview:nudge', level),
 });

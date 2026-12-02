@@ -36,7 +36,8 @@ const MOCK = `<script>
     stats: { day: '2026-09-12', breaksTaken: 4, breaksSkipped: 1, cuesShown: 23,
              focusMinutes: 95, streak: 6, stickers: [] },
     phase: 'working', msUntilBreak: 7 * 60000 + 12000, breakRemainingMs: 0,
-    strikes: 0, snoozesLeft: 2, paused: false, pausedUntil: 0,
+    eye: { status: 'watching', face: true, fps: 29, message: '', calibrated: false, calibrating: false },
+    strikes: 0, snoozesLeft: 2, off: false, paused: false, pausedUntil: 0,
     focus: { active: false, remainingMs: 0, totalMs: 0, progress: 0 },
   };
   const noop = () => {};
@@ -52,11 +53,12 @@ const MOCK = `<script>
     onState: cap('state:update'), onDismiss: cap('window:dismiss'),
     respond: noop, startBreakNow: noop, skipBreak: noop,
     startFocus: noop, stopFocus: noop, extendFocus: noop,
-    pause: noop, resume: noop, setHover: noop,
+    pause: noop, resume: noop, setPower: noop, setHover: noop,
     openControl: noop, closeControl: noop, minimizeControl: noop, quit: noop,
     getState: () => Promise.resolve(state),
     getSettings: () => Promise.resolve(state.settings),
     saveSettings: (p) => Promise.resolve(Object.assign(state.settings, p)),
+    calibrateEye: () => Promise.resolve(true),
     previewCue: () => Promise.resolve(true),
     previewNudge: () => Promise.resolve(true),
   };

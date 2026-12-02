@@ -62,6 +62,14 @@ when your eyes need them — but escalation is capped, so a takeover can never i
 
 ---
 
+### 4. Rexy's eye (optional, off by default)
+Uses a PS3 Eye to notice leaning in, a dropped jaw, low shoulders and too little blinking.
+The camera needs the [PS3 Eye Windows Camera](https://github.com/Bassquake/PS3Eye-Windows-Camera-Enhanced)
+driver, which makes it an ordinary webcam that Meet and Rexy can share. Everything runs on this machine with MediaPipe; no
+picture is saved or sent. Turn it on, and calibrate, under **Rexy's eye** in the app.
+
+---
+
 ## The three things that stop it being annoying
 
 1. **It will not interrupt a screenshare.** Before any escalation it asks Windows
@@ -75,9 +83,27 @@ when your eyes need them — but escalation is capped, so a takeover can never i
 
 ---
 
+## Setting up a PC with the PS3 Eye
+
+1. Plug the PS3 Eye straight into the PC (no hub).
+2. Put `EyePlus Setup 1.1.0.exe` (from this repository's Releases) in the repository folder.
+3. Run `powershell -ExecutionPolicy Bypass -File install\install.ps1` and say Yes to the one admin prompt.
+
+That installs Rexy, the bundled PS3 Eye driver (`vendor/bassquake`, checksum-pinned), firewall rules
+that keep both off the network (`install/secure.ps1`) and makes the PS3 Eye the default microphone.
+In Google Meet pick **PS3 Eye Camera** under Settings > Video. Meet and Rexy can use it at the same time.
+
+## Privacy
+
+- Rexy blocks every web request; all its pages, the font and the AI models are local files.
+- The camera page may use the camera (video only), nothing else: no microphone, no network.
+- Frames are analysed in memory and dropped. Nothing is saved or sent.
+- The PS3 Eye driver has no network code; the firewall rules block it and Rexy regardless.
+- Google Meet sends your video when you are in a call, because that is its job.
+
 ## Installing it (what you actually want)
 
-Double-click **`dist/EyePlus Setup 1.0.0.exe`**.
+Double-click **`dist/EyePlus Setup 1.1.0.exe`**.
 
 It installs per-user in a couple of seconds — no admin prompt, no Node, nothing to configure.
 EyePlus then lives in your **system tray** (the dino icon by the clock). There is no browser,

@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'">
 <title>EyePlus — look away</title>
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
@@ -79,6 +80,43 @@
     100% { transform: translateY(85vh) rotate(640deg); opacity: 0; }
   }
   body.secondary .skip, body.secondary .count, body.secondary .ring-wrap { display: none; }
+
+  /* ---- eye-exercise coach: two big eyes demonstrate each movement ---- */
+  .coach { display: none; gap: 26px; margin-bottom: 26px; }
+  .scene.exercise .window-frame { display: none; }
+  .scene.exercise .coach { display: flex; }
+  .eyeball {
+    position: relative; width: 120px; height: 120px; border-radius: 50%;
+    background: var(--paper); border: var(--stroke) solid var(--ink); box-shadow: var(--drop);
+    overflow: hidden;
+  }
+  .pupil {
+    position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+    border-radius: 50%; background: var(--ink);
+  }
+  .pupil::after { content: ''; position: absolute; top: 9px; left: 11px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .lid {
+    position: absolute; inset: 0; background: #F2C894; border-bottom: var(--stroke) solid var(--ink);
+    transform: translateY(-104%); transition: transform .5s ease-in-out;
+  }
+  .m-lr .pupil { animation: lr 3s ease-in-out infinite; }
+  .m-ud .pupil { animation: ud 3s ease-in-out infinite; }
+  .m-circle .pupil { animation: circle 4s linear infinite; }
+  .m-close .lid { transform: translateY(0); }
+  @keyframes lr { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-34px); } 75% { transform: translateX(34px); } }
+  @keyframes ud { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-34px); } 75% { transform: translateY(34px); } }
+  @keyframes circle {
+    0%   { transform: translate(32px, 0); }      12.5% { transform: translate(23px, 23px); }
+    25%  { transform: translate(0, 32px); }      37.5% { transform: translate(-23px, 23px); }
+    50%  { transform: translate(-32px, 0); }     62.5% { transform: translate(-23px, -23px); }
+    75%  { transform: translate(0, -32px); }     87.5% { transform: translate(23px, -23px); }
+    100% { transform: translate(32px, 0); }
+  }
+  .steps { display: flex; gap: 8px; margin-top: 4px; }
+  .steps i { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--paper); }
+  .steps i.on { background: var(--green); }
+  .steps i.done { background: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .pupil { animation-duration: 8s !important; } }
 </style>
 </head>
 <body>
@@ -89,11 +127,16 @@
         <div class="hill"></div>
         <div class="hill two"></div>
       </div>
+      <div class="coach" id="coach">
+        <div class="eyeball"><div class="pupil"></div><div class="lid"></div></div>
+        <div class="eyeball"><div class="pupil"></div><div class="lid"></div></div>
+      </div>
       <div id="dino"></div>
     </div>
 
     <div class="headline" id="headline">Look away!</div>
     <div class="line" id="line">Find something far away and stare at it.</div>
+    <div class="steps" id="steps"></div>
 
     <div class="ring-wrap">
       <svg class="ring" viewBox="0 0 150 150" width="150" height="150">
@@ -148,15 +191,45 @@
     wrap.classList.add('enter');
   });
 
+  /* ---- the break is split into five eye exercises, whatever its length ---- */
+  const STEPS = [
+    { mode: 'far', head: 'Look far away', line: 'Find the furthest thing you can see. Let your eyes relax.' },
+    { mode: 'lr', head: 'Eyes left… then right', line: 'Slowly, head still. Copy the eyes.' },
+    { mode: 'ud', head: 'Up… then down', line: 'Big, slow movements. Keep your head still.' },
+    { mode: 'circle', head: 'Slow circles', line: 'Roll your eyes round, like the clock.' },
+    { mode: 'close', head: 'Close your eyes', line: 'Rest them. Blink a few times when it ends.' },
+  ];
+  const scene = document.querySelector('.scene');
+  const coach = document.getElementById('coach');
+  const stepsEl = document.getElementById('steps');
+  stepsEl.innerHTML = STEPS.map(() => '<i></i>').join('');
+  let stepNow = -1;
+
+  function showStep(i) {
+    if (i === stepNow) return;
+    stepNow = i;
+    const st = STEPS[i];
+    headline.textContent = st.head;
+    line.textContent = st.line;
+    scene.classList.toggle('exercise', st.mode !== 'far');
+    coach.className = 'coach m-' + st.mode;
+    setDino('dino', st.mode === 'close' ? 'squeeze' : 'lookaway');
+    [...stepsEl.children].forEach((dot, k) => { dot.className = k < i ? 'done' : k === i ? 'on' : ''; });
+  }
+
   window.eyeplus.onBreakTick(({ remainingMs, totalMs }) => {
     if (ended) return;
     const left = Math.ceil(remainingMs / 1000);
     count.textContent = left;
     fg.style.strokeDashoffset = CIRC * (1 - remainingMs / totalMs);
+    const done = Math.max(0, Math.min(0.9999, 1 - remainingMs / totalMs));
+    showStep(Math.floor(done * STEPS.length));
   });
 
   window.eyeplus.onBreakEnd((p) => {
     ended = true;
+    scene.classList.remove('exercise');
+    [...stepsEl.children].forEach((dot) => { dot.className = 'done'; });
     headline.textContent = 'Eyes refreshed!';
     line.textContent = `${p.dinoName || name} is proud of you. Back to it.`;
     count.textContent = '✓';

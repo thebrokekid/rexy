@@ -1,6 +1,6 @@
 {
   "name": "eyeplus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A playful dinosaur that reminds you to blink, sit up straight, and look away from your screen.",
   "main": "src/main/main.js",
@@ -15,7 +15,11 @@
     "files": [
       "src/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!**/*.map",
+      "!node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.*",
+      "!node_modules/@mediapipe/tasks-vision/vision_bundle.cjs",
+      "!node_modules/@mediapipe/tasks-vision/vision_bundle.js"
     ],
     "win": {
       "target": [
@@ -36,5 +40,8 @@
   "devDependencies": {
     "electron": "^44.3.0",
     "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3"
   }
 }

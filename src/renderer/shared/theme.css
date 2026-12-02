@@ -1,5 +1,11 @@
 /* EyePlus design system: chunky, high-contrast, unapologetically toybox. */
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
+/* Bundled (SIL OFL 1.1, see assets/fonts/OFL.txt) so Rexy never touches the internet. */
+@font-face {
+  font-family: 'Fredoka';
+  src: url('../../../assets/fonts/Fredoka-Variable.ttf') format('truetype');
+  font-weight: 300 700;
+  font-display: block;
+}
 
 :root {
   --ink: #2B2118;

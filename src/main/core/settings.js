@@ -29,6 +29,22 @@ const DEFAULT_SETTINGS = {
   ackKey: 'Space',
   ignoreKey: 'Escape',
 
+  // Master switch: off means nothing runs at all (handy on a second machine).
+  rexyEnabled: true,
+  offSince: 0,
+  offReminderAt: 0,
+
+  // Rexy's eye (camera). Off until asked for. Zero baseline = not calibrated.
+  eyeEnabled: false,
+  eyeLean: true,
+  eyeJaw: true,
+  eyeShoulders: true,
+  eyeBlink: true,
+  eyeBaseSize: 0,
+  eyeBasePitch: 0,
+  eyeBaseShoulderY: 0,
+  eyeBaseShoulderW: 0,
+
   // Housekeeping
   idleThresholdSec: 60,
   workHoursEnabled: false,
@@ -51,6 +67,12 @@ const LIMITS = {
   firstNudgeLevel: [1, 2],
   focusMaxLevel: [0, 3],
   volume: [0, 1],
+  eyeBaseSize: [0, 2000],
+  offSince: [0, 1e14],
+  offReminderAt: [0, 1e14],
+  eyeBasePitch: [-90, 90],
+  eyeBaseShoulderY: [0, 2000],
+  eyeBaseShoulderW: [0, 2000],
 };
 
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));

@@ -2,7 +2,7 @@
 
 const path = require('path');
 const {
-  app, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage,
+  app, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, Notification, session,
 } = require('electron');
 
 const TimerEngine = require('./core/timer-engine');
@@ -13,6 +13,9 @@ const { toEngineConfig, withinWorkHours } = require('./core/settings');
 const { Store } = require('./store');
 const PresenceGuard = require('./presence-guard');
 const WindowManager = require('./window-manager');
+const EyeManager = require('./eye-manager');
+const { EYE_CUES } = require('./core/eye-monitor');
+const { offReminderDue, offFor } = require('./core/off-reminder');
 
 const TICK_MS = 1000;
 const NUDGE_TIMEOUT_MS = { [LEVEL.TOAST]: 20_000, [LEVEL.BIG]: 30_000 };
@@ -40,6 +43,7 @@ let guard;
 let focus;
 let wm;
 let tray;
+let eye;
 
 const runtime = {
   pausedUntil: 0,
@@ -56,7 +60,9 @@ const runtime = {
 /* helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-const isPaused = () => Date.now() < runtime.pausedUntil;
+const isOff = () => !store.settings.rexyEnabled;
+// Switched off counts as paused everywhere: no cues, no breaks, no camera.
+const isPaused = () => isOff() || Date.now() < runtime.pausedUntil;
 
 function idleMs() {
   try {
@@ -76,6 +82,8 @@ function snapshot() {
     breakRemainingMs: engine.breakRemainingMs,
     strikes: strikes.strikes,
     snoozesLeft: strikes.snoozesLeft,
+    eye: { ...eye.info, calibrated: s.eyeBaseSize > 0, calibrating: Boolean(eye.monitor.calib) },
+    off: isOff(),
     paused: isPaused(),
     pausedUntil: runtime.pausedUntil,
     focus: {
@@ -216,6 +224,82 @@ function beginBreak(payload) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Rexy's eye                                                          */
+/* ------------------------------------------------------------------ */
+
+const EYE_AWAY_MS = 5 * 60_000; // reading without touching anything is normal
+
+function eyeWanted() {
+  const s = store.settings;
+  return s.eyeEnabled && !isPaused() && withinWorkHours(s) && idleMs() < EYE_AWAY_MS;
+}
+
+function applyEye() {
+  const s = store.settings;
+  eye.monitor.setEnabled({ lean: s.eyeLean, jaw: s.eyeJaw, shoulders: s.eyeShoulders, blink: s.eyeBlink });
+  eye.monitor.baseline = s.eyeBaseSize > 0
+    ? { size: s.eyeBaseSize, pitch: s.eyeBasePitch, shoulderY: s.eyeBaseShoulderY, shoulderW: s.eyeBaseShoulderW }
+    : null;
+  eye.want(eyeWanted());
+}
+
+/** Shows a camera alert unless it would be rude. Resolves to whether it was shown. */
+async function eyeAlert(kind) {
+  const busy = () => !eyeWanted() || runtime.nudgeOpen || wm.takeoverOpen;
+  if (busy()) return false;
+  if (store.settings.respectPresence && await guard.probe() !== 'free') return false;
+  if (busy()) return false;
+  const cue = EYE_CUES[kind];
+  console.log(`[eyeplus] eye (${kind}): ${cue.text}`);
+  wm.showCue(cue, store.settings.ambientVisibleSec * 1000, store.settings);
+  store.bump('cuesShown');
+  return true;
+}
+
+function toggleEye() {
+  store.update({ eyeEnabled: !store.settings.eyeEnabled });
+  applyEye();
+  buildTray();
+  pushState();
+}
+
+/* ------------------------------------------------------------------ */
+/* master on/off                                                       */
+/* ------------------------------------------------------------------ */
+
+function setPower(on) {
+  if (on === store.settings.rexyEnabled) return;
+  store.update({ rexyEnabled: on, offSince: on ? 0 : Date.now(), offReminderAt: 0 });
+  if (!on) {
+    if (runtime.nudgeOpen) resolveNudge('away');
+    if (wm.takeoverOpen) { engine.skipBreak(); wm.closeTakeover(); }
+    wm.hidePeek();
+    stopFocus();
+    eye.want(false);
+  }
+  console.log(`[eyeplus] switched ${on ? 'on' : 'off'}`);
+  buildTray();
+  pushState();
+}
+
+let lastOffCheck = 0;
+function checkOffReminder() {
+  const now = Date.now(), s = store.settings;
+  if (now - lastOffCheck < 60_000) return;
+  lastOffCheck = now;
+  if (!offReminderDue({ enabled: s.rexyEnabled, offSince: s.offSince, lastReminder: s.offReminderAt, now })) return;
+  store.update({ offReminderAt: now });
+  if (!Notification.isSupported()) { wm.openControl(); return; }
+  const n = new Notification({
+    title: `${s.dinoName} has been off for ${offFor(s.offSince, now)}`,
+    body: 'Click to switch Rexy back on.',
+    icon: path.join(ASSETS, 'icon.png'),
+  });
+  n.on('click', () => { setPower(true); wm.openControl(); });
+  n.show();
+}
+
+/* ------------------------------------------------------------------ */
 /* the master tick                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -225,6 +309,7 @@ function tick() {
   runtime.lastTick = now;
 
   store.rollDay();
+  checkOffReminder();
   const s = store.settings;
 
   // Focus runs on wall-clock time: it is a commitment, not an activity meter.
@@ -258,6 +343,9 @@ function tick() {
     runtime.peakIdleMs = 0;
   }
 
+  eye.want(eyeWanted());
+  if (eye.info.status !== runtime.eyeStatus) { runtime.eyeStatus = eye.info.status; buildTray(); }
+
   engine.setActive(!isPaused() && withinWorkHours(s) && idle < idleThreshold);
 
   for (const event of engine.tick(dt)) {
@@ -268,6 +356,7 @@ function tick() {
           console.log(`[eyeplus] cue (${cue.pose}): ${cue.text}`);
           wm.showCue(cue, s.ambientVisibleSec * 1000, s);
           store.bump('cuesShown');
+          eye.monitor.noteCue(Date.now()); // never two dinos in a row
         }
         break;
       case 'break-due':
@@ -301,6 +390,7 @@ function pauseFor(minutes) {
   runtime.pausedUntil = minutes ? Date.now() + minutes * 60_000 : Number.MAX_SAFE_INTEGER;
   if (runtime.nudgeOpen) resolveNudge('away');
   wm.hidePeek();
+  eye.want(false);
   buildTray();
   pushState();
 }
@@ -334,7 +424,10 @@ function buildTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `EyePlus — ${store.settings.dinoName} is watching`, enabled: false },
     { type: 'separator' },
+    { label: isOff() ? 'Turn Rexy on' : 'Turn Rexy off', click: () => setPower(isOff()) },
+    { type: 'separator' },
     { label: 'Open EyePlus', click: () => wm.openControl() },
+    { label: `Rexy's eye (camera): ${eye.info.status}`, type: 'checkbox', checked: store.settings.eyeEnabled, click: toggleEye },
     { label: 'Take a break now', click: () => beginBreak({
       level: LEVEL.TAKEOVER,
       accepted: true,
@@ -369,7 +462,7 @@ function buildTray() {
     { type: 'separator' },
     { label: 'Quit EyePlus', click: () => app.quit() },
   ]));
-  tray.setToolTip(paused ? 'EyePlus — paused' : 'EyePlus — looking after your eyes');
+  tray.setToolTip(isOff() ? 'EyePlus — switched off' : paused ? 'EyePlus — paused' : eye.info.status === 'watching' ? 'EyePlus — camera on, watching posture' : 'EyePlus — looking after your eyes');
 }
 
 /**
@@ -428,6 +521,7 @@ function wireIpc() {
 
   ipcMain.on('app:pause', (_e, minutes) => pauseFor(Number(minutes) || 15));
   ipcMain.on('app:resume', resumeNow);
+  ipcMain.on('app:power', (_e, on) => setPower(Boolean(on)));
   ipcMain.on('window:hover', (_e, isOver) => wm.setDragonInteractive(Boolean(isOver)));
   ipcMain.on('window:control', () => wm.openControl());
   ipcMain.on('window:close-control', () => wm.control && wm.control.close());
@@ -441,11 +535,13 @@ function wireIpc() {
     engine.configure(toEngineConfig(next));
     deck.setMode(next.cueMode);
     applyLoginItem(next.startWithWindows);
+    applyEye();
     buildTray();
     pushState();
     return next;
   });
 
+  ipcMain.handle('eye:calibrate', () => { const ok = eye.calibrate(); pushState(); return ok; });
   ipcMain.handle('preview:cue', () => {
     wm.showCue(deck.next(), store.settings.ambientVisibleSec * 1000, store.settings);
     return true;
@@ -477,6 +573,11 @@ app.on('second-instance', () => wm && wm.openControl());
 app.on('window-all-closed', () => { /* tray app: stay alive */ });
 
 app.whenReady().then(() => {
+  // Nothing in Rexy needs the internet, so nothing is allowed out: every page is a local file.
+  session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|devtools|data|blob):/.test(d.url) }));
+  session.defaultSession.setSpellCheckerEnabled(false); // it would download dictionaries
+  app.setAppUserModelId('com.eyeplus.app');
+
   store = new Store(app.getPath('userData'));
   engine = new TimerEngine(toEngineConfig(store.settings));
   deck = new CueDeck(store.settings.cueMode);
@@ -484,6 +585,16 @@ app.whenReady().then(() => {
   guard = new PresenceGuard({ enabled: store.settings.respectPresence });
   focus = new FocusSession();
   wm = new WindowManager();
+  eye = new EyeManager({
+    onAlert: eyeAlert,
+    onCalibrated: (r) => {
+      if (r.ok) {
+        const b = r.baseline;
+        store.update({ eyeBaseSize: b.size, eyeBasePitch: b.pitch, eyeBaseShoulderY: b.shoulderY, eyeBaseShoulderW: b.shoulderW });
+      }
+      pushState();
+    },
+  });
 
   wireIpc();
 
@@ -493,6 +604,7 @@ app.whenReady().then(() => {
   buildTray();
 
   applyLoginItem(store.settings.startWithWindows);
+  applyEye();
 
   // Sleeping, locking, or switching users should never bank work time.
   for (const event of ['suspend', 'lock-screen']) {
@@ -512,5 +624,6 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   releaseShortcuts();
+  if (eye) eye.destroy();
   if (wm) wm.destroyAll();
 });

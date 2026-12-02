@@ -17,6 +17,16 @@ test('nonsense values are clamped rather than trusted', () => {
   assert.equal(s.volume, 1);
 });
 
+test('the camera ships switched off and uncalibrated', () => {
+  assert.equal(DEFAULT_SETTINGS.eyeEnabled, false);
+  assert.equal(DEFAULT_SETTINGS.eyeBaseSize, 0);
+});
+
+test('Rexy ships switched on', () => {
+  assert.equal(DEFAULT_SETTINGS.rexyEnabled, true);
+  assert.equal(DEFAULT_SETTINGS.offSince, 0);
+});
+
 test('unknown keys are dropped', () => {
   assert.equal(sanitize({ evil: 'payload' }).evil, undefined);
 });
