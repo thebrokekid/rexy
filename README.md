@@ -93,6 +93,8 @@ That installs Rexy, the bundled PS3 Eye driver (`vendor/bassquake`, checksum-pin
 that keep both off the network (`install/secure.ps1`) and makes the PS3 Eye the default microphone.
 In Google Meet pick **PS3 Eye Camera** under Settings > Video. Meet and Rexy can use it at the same time.
 
+**Webcam and mic only, no Rexy:** add `-NoRexy` (`install\install.ps1 -NoRexy`). Step 2 is then not needed.
+
 ## Privacy
 
 - Rexy blocks every web request; all its pages, the font and the AI models are local files.

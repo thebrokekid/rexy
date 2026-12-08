@@ -4,8 +4,10 @@
 #   3. adds firewall rules so neither can reach the network
 #   4. makes the PS3 Eye the default microphone
 # Plug the PS3 Eye in first. Run:  powershell -ExecutionPolicy Bypass -File install\install.ps1
+# Webcam and mic only (no Rexy):     powershell -ExecutionPolicy Bypass -File install\install.ps1 -NoRexy
 param(
   [string]$RexyInstaller = '',
+  [switch]$NoRexy,
   [switch]$SkipDriver,
   [switch]$SkipMic
 )
@@ -16,6 +18,8 @@ $BQ_SHA256 = 'B1E08254C2C49A6CCCEF8442F1CC11FE0E2BE27FE8D9EB2FA851A0C997EC17F3'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 
 # ---------- 1. Rexy, per user (no admin) ----------
+$rexyExe = Join-Path $env:LOCALAPPDATA 'Programs\eyeplus\EyePlus.exe'
+if ($NoRexy) { Step 'Skipping Rexy (webcam and mic only)' } else {
 Step 'Installing Rexy'
 if (-not $RexyInstaller) {
   $RexyInstaller = Get-ChildItem -Path $root, (Join-Path $root 'dist'), $PSScriptRoot -Filter 'EyePlus Setup *.exe' -ErrorAction SilentlyContinue |
@@ -27,8 +31,8 @@ if (-not $RexyInstaller -or -not (Test-Path $RexyInstaller)) {
 Get-Process EyePlus -ErrorAction SilentlyContinue | Stop-Process -Force
 $p = Start-Process $RexyInstaller -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode) { throw "Rexy installer failed ($($p.ExitCode))" }
-$rexyExe = Join-Path $env:LOCALAPPDATA 'Programs\eyeplus\EyePlus.exe'
 Write-Host "Rexy installed: $rexyExe"
+}
 
 # ---------- 2 + 3. driver and firewall (one admin prompt) ----------
 Step 'Driver and firewall (Windows will ask for admin once)'
@@ -59,9 +63,9 @@ if (-not $SkipMic) {
 }
 
 Step 'Done'
-Write-Host @'
-- Rexy starts with Windows. Open it from the tray (dino icon) > Rexy's eye to turn the camera on and calibrate.
-- Google Meet: Settings > Video > Camera > "PS3 Eye Camera". Meet remembers it.
-- Turn Rexy on or off from its Today page or the tray menu.
-'@
-Start-Process $rexyExe
+Write-Host '- Google Meet: Settings > Video > Camera > "PS3 Eye Camera (Windows Virtual Camera)". Meet remembers it.'
+if (-not $NoRexy) {
+  Write-Host "- Rexy starts with Windows. Open it from the tray (dino icon) > Rexy's eye to turn the camera on and calibrate."
+  Write-Host '- Turn Rexy on or off from its Today page or the tray menu.'
+  Start-Process $rexyExe
+}
